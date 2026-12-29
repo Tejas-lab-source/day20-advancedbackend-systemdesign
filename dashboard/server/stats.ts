@@ -105,7 +105,8 @@ export class Stats {
       phase: this.phase,
       files: {
         cache,
-        hitRate: percent(servedByEdge, files.length),
+        // Failed requests count too. Without them the rate would look good during an outage.
+        hitRate: percent(servedByEdge, window.filter((sample) => sample.kind === "files").length),
         byEdge: countBy(files, (sample) => sample.edge),
         medianHitMs: median(files.filter((sample) => sample.group === "HIT").map((sample) => sample.ms)),
         medianMissMs: median(files.filter((sample) => sample.group === "MISS").map((sample) => sample.ms)),

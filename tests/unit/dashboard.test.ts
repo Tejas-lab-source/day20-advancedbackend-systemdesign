@@ -21,6 +21,8 @@ test("cache hit rate counts HIT and STALE, because both came from the edge", () 
   const stats = new Stats();
   for (const group of ["HIT", "HIT", "STALE", "MISS"]) stats.record({ kind: "files", at: NOW, ms: 1, ok: true, group });
   assert.equal(stats.snapshot(NOW).files.hitRate, 75);
+  stats.record({ kind: "files", at: NOW, ms: 1, ok: false, reason: "HTTP 502" });
+  assert.equal(stats.snapshot(NOW).files.hitRate, 60, "a failed request is not a hit");
 });
 
 test("same-server percent compares each user with their own last request", () => {
