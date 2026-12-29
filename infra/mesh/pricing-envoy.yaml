@@ -1,0 +1,48 @@
+# Sidecar of the "pricing" service. v1 and v2 both use this file.
+
+admin: # only for the dashboard; docker-compose.yml does not publish this port
+  address: { socket_address: { address: 0.0.0.0, port_value: 9901 } }
+
+static_resources:
+  listeners:
+    # INBOUND: other services -> this sidecar (mutual TLS) -> the app on 127.0.0.1
+    - name: inbound
+      address: { socket_address: { address: 0.0.0.0, port_value: 15006 } }
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true # this line turns TLS into MUTUAL TLS
+              common_tls_context:
+                tls_certificates:
+                  - { certificate_chain: { filename: /certs/cert.pem }, private_key: { filename: /certs/key.pem } }
+                validation_context:
+                  trusted_ca: { filename: /certs/ca.pem }
+                  match_typed_subject_alt_names: # only orders may call pricing
+                    - { san_type: URI, matcher: { exact: "spiffe://day20.local/orders" } }
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: inbound
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
+                route_config:
+                  virtual_hosts:
+                    - name: local
+                      domains: ["*"]
+                      routes:
+                        - match: { prefix: "/" }
+                          route: { cluster: local_app, timeout: 3s }
+
+  clusters:
+    - name: local_app
+      type: STATIC
+      connect_timeout: 0.25s
+      load_assignment:
+        cluster_name: local_app
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8080 } } }
