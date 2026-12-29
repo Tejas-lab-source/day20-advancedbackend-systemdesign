@@ -1,0 +1,186 @@
+# Start everything:  docker compose up --build
+# Dashboard:         http://localhost:8080
+name: day20
+
+x-node: &node
+  image: day20-node # all Node services share this one image
+  build: .
+  init: true # passes stop signals to Node, so containers stop quickly
+  restart: "no" # a killed server must stay dead, or the demo would hide the failure
+  mem_limit: 128m
+  networks: [infra]
+  healthcheck: &node-health
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+    interval: 5s
+    start_interval: 1s
+    start_period: 30s
+    timeout: 2s
+
+x-app: &app
+  <<: *node
+  command: ["node", "services/app/server.ts"]
+
+x-edge: &edge
+  <<: *node
+  command: ["node", "services/edge/server.ts"]
+  depends_on:
+    origin: { condition: service_healthy }
+
+x-envoy: &envoy
+  image: envoyproxy/envoy:v1.39.6
+  # One worker thread keeps round robin exact, because each worker counts on its own.
+  command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--concurrency", "1", "--log-level", "warning"]
+  mem_limit: 128m
+  healthcheck:
+    # The Envoy image has no curl, so bash opens the connection itself.
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9901; printf 'GET /ready HTTP/1.1\\r\\nHost: envoy\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q LIVE <&3"]
+    interval: 5s
+    start_interval: 1s
+    start_period: 30s
+    timeout: 2s
+
+services:
+  # ---------- Setup: runs once, then exits ----------
+  certs:
+    image: alpine/openssl:3.5.10
+    entrypoint: ["sh", "/make-certs.sh"]
+    networks: [infra]
+    volumes:
+      - ./infra/certs/make-certs.sh:/make-certs.sh:ro
+      - gateway-certs:/certs/gateway
+      - orders-certs:/certs/orders
+      - pricing-certs:/certs/pricing
+
+  # ---------- Layer 1: mini CDN, near the user (regions are simulated) ----------
+  origin:
+    <<: *node
+    container_name: day20-origin
+    command: ["node", "services/origin/server.ts"]
+    environment:
+      ORIGIN_DELAY_MS: ${ORIGIN_DELAY_MS:-150}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-10}
+
+  edge-mumbai:
+    <<: *edge
+    environment: { REGION: mumbai }
+    ports: ["127.0.0.1:${EDGE_MUMBAI_PORT:-8001}:8080"]
+
+  edge-frankfurt:
+    <<: *edge
+    environment: { REGION: frankfurt }
+    ports: ["127.0.0.1:${EDGE_FRANKFURT_PORT:-8002}:8080"]
+
+  edge-virginia:
+    <<: *edge
+    environment: { REGION: virginia }
+    ports: ["127.0.0.1:${EDGE_VIRGINIA_PORT:-8003}:8080"]
+
+  # ---------- Layer 2: load balancer and three identical app servers ----------
+  lb:
+    <<: *envoy
+    networks: [infra]
+    ports: ["127.0.0.1:${LB_PORT:-8000}:8000"]
+    volumes:
+      - ./infra/lb/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - gateway-certs:/certs:ro
+    depends_on:
+      certs: { condition: service_completed_successfully }
+      app-1: { condition: service_healthy }
+      app-2: { condition: service_healthy }
+      app-3: { condition: service_healthy }
+      orders-sidecar: { condition: service_healthy }
+
+  # Fixed addresses: a dead server must fail its health check, not just vanish from DNS.
+  app-1:
+    <<: *app
+    container_name: day20-app-1
+    environment: { SERVER_NAME: app-1, APP_WORK_MS: "${APP_WORK_MS:-40}" }
+    networks: { infra: { ipv4_address: 172.30.20.11 } }
+
+  app-2:
+    <<: *app
+    container_name: day20-app-2
+    environment: { SERVER_NAME: app-2, APP_WORK_MS: "${APP_WORK_MS:-40}" }
+    networks: { infra: { ipv4_address: 172.30.20.12 } }
+
+  app-3:
+    <<: *app
+    container_name: day20-app-3
+    environment: { SERVER_NAME: app-3, APP_WORK_MS: "${APP_WORK_MS:-40}" }
+    networks: { infra: { ipv4_address: 172.30.20.13 } }
+
+  # ---------- Layer 3: mini service mesh, between services ----------
+  # "network_mode: service:x" puts the sidecar in the same network as its app.
+  # They share 127.0.0.1, like two containers in one Kubernetes pod.
+  orders:
+    <<: *node
+    command: ["node", "services/orders/server.ts"]
+    environment: { PRICING_URL: "http://127.0.0.1:9001" }
+
+  orders-sidecar:
+    <<: *envoy
+    network_mode: "service:orders"
+    volumes:
+      - ./infra/mesh/orders-envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - orders-certs:/certs:ro
+    depends_on:
+      certs: { condition: service_completed_successfully }
+      orders: { condition: service_healthy, restart: true }
+      pricing-v1-sidecar: { condition: service_healthy }
+      pricing-v2-sidecar: { condition: service_healthy }
+
+  pricing-v1:
+    <<: *node
+    command: ["node", "services/pricing/server.ts"]
+    environment: { VERSION: v1 }
+
+  pricing-v1-sidecar:
+    <<: *envoy
+    network_mode: "service:pricing-v1"
+    volumes: &pricing-volumes
+      - ./infra/mesh/pricing-envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - pricing-certs:/certs:ro
+    depends_on:
+      certs: { condition: service_completed_successfully }
+      pricing-v1: { condition: service_healthy, restart: true }
+
+  pricing-v2:
+    <<: *node
+    command: ["node", "services/pricing/server.ts"]
+    environment: { VERSION: v2 }
+
+  pricing-v2-sidecar:
+    <<: *envoy
+    network_mode: "service:pricing-v2"
+    volumes: *pricing-volumes
+    depends_on:
+      certs: { condition: service_completed_successfully }
+      pricing-v2: { condition: service_healthy, restart: true }
+
+  # ---------- Dashboard, load generator and failure buttons ----------
+  dashboard:
+    <<: *node
+    command: ["node", "dashboard/server/index.ts"]
+    mem_limit: 256m
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-8080}:8080"]
+    volumes:
+      # Lets the buttons really kill and start containers. This gives strong rights over Docker,
+      # so chaos.ts only accepts four container names and the port is open on this laptop only.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      lb: { condition: service_healthy }
+      edge-mumbai: { condition: service_healthy }
+      edge-frankfurt: { condition: service_healthy }
+      edge-virginia: { condition: service_healthy }
+
+networks:
+  infra:
+    ipam:
+      config:
+        - subnet: 172.30.20.0/24
+          ip_range: 172.30.20.128/25 # automatic addresses, away from the fixed ones above
+
+volumes:
+  gateway-certs:
+  orders-certs:
+  pricing-certs:

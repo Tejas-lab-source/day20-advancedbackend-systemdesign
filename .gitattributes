@@ -1,0 +1,4 @@
+# The shell script and configs run inside Linux containers.
+# Windows line endings would break them, so force LF everywhere.
+* text=auto eol=lf
+*.png binary

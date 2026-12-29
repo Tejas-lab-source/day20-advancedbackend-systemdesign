@@ -1,0 +1,32 @@
+{
+  "name": "day20-scalable-infrastructure",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Learning model of a load balancer, a mini CDN and a mini service mesh",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "docker compose up --build",
+    "build:web": "vite build dashboard/web",
+    "typecheck": "tsc -p tsconfig.json && tsc -p dashboard/web/tsconfig.json",
+    "test": "node --test \"tests/unit/*.test.ts\"",
+    "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.test.ts\"",
+    "demo": "node dashboard/server/runDemo.ts"
+  },
+  "dependencies": {
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}
