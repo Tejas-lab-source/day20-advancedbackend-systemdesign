@@ -95,7 +95,7 @@ docker stats --no-stream
 **With the buttons** (best for a video):
 
 1. Press **Start load** and wait about 15 seconds.
-2. Press **Kill** on app-2. The orange band disappears from the chart, the status becomes "Removed", and the total stays level.
+2. Press **Kill** on app-2. The orange band disappears from the chart, the status becomes "Removed", and after a small dip the total is level again.
 3. Press **Start** on app-2. It comes back after its health checks pass.
 4. Press **Stop origin**. After 10 seconds (the TTL), the bar changes from HIT to STALE. Files still arrive.
 5. Now press **Purge all edges** while the origin is stopped. File requests fail, because no copy is left. This shows the limit of a cache.

@@ -15,8 +15,8 @@ The video is about 1.5 minutes. The words are in [SPEECH.md](SPEECH.md).
 4. Choose Light or Dark with the button at the top right.
 5. Set users to **medium** and the algorithm to **Round robin**. Set "Send to v2" to 10% and "v2 bug" to None.
 6. Practise the clicks once: Kill app-2, Start app-2, Stop origin, Start origin.
-7. Press **Start load**. Wait 60 seconds, so the chart is full and every edge has its copies.
-8. Press **Reset counts**, wait 12 seconds, then start recording. The reset also clears the chart, and the numbers need 10 seconds to fill.
+7. Press **Start load**, then **Reset counts**. The reset clears the numbers and the chart.
+8. Wait 60 seconds, so the chart is full and every edge has its copies. Then start recording.
 
 Do not press **Purge** before you stop the origin. The files would really fail.
 
@@ -31,7 +31,7 @@ Do not press **Purge** before you stop the origin. The files would really fail.
 | 0:37 | Point at the "Requests per second" number | "My project runs all three on my laptop..." |
 | 0:42 | **Click Kill on app-2** | "Now I kill one app server." |
 | 0:46 | Point at app-2. It changes to "✖ Removed" | "Then the health checks fail, and it is out." |
-| 0:52 | Point at the chart: the orange band ends, the top edge stays level | "The total traffic stays the same." |
+| 0:52 | Point at the chart: the orange band ends. The top edge dips for a moment, then it is level again | "The total traffic stays almost the same." |
 | 0:55 | Point at the table "Since app-2 was killed", column Failed | "A few requests can fail here... I show that number." |
 | 1:02 | **Click Stop origin** | "Next, I stop the origin..." |
 | 1:07 | Point at the bar while it turns from HIT to STALE | "The edge servers keep sending their saved copies." |

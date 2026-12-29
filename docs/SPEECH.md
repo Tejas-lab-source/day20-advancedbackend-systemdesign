@@ -1,6 +1,6 @@
 # Speech
 
-**Word count: 223 words** (about 1.5 minutes). The 30-second version has 84 words.
+**Word count: 224 words** (about 1.5 minutes). The 30-second version has 84 words.
 
 ## Full version
 
@@ -10,7 +10,7 @@ Think of a busy pizza company. Small shops near you keep popular pizzas ready. T
 
 My project runs all three on my laptop, with real traffic and simulated users.
 
-Now I kill one app server. For two or three seconds, the balancer still tries it. Then the health checks fail, and it is out. The total traffic stays the same. A few requests can fail here, the ones that were already running on that server. I show that number.
+Now I kill one app server. For two or three seconds, the balancer still tries it. Then the health checks fail, and it is out. The total traffic stays almost the same. A few requests can fail here, the ones that were already running on that server. I show that number.
 
 Next, I stop the origin, the server that owns the files. The edge servers keep sending their saved copies. The copies are old, but users still get them.
 

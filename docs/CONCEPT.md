@@ -250,7 +250,9 @@ One honest detail: `pricingUrl` is the address of the sidecar, set in the enviro
 4. After two failed health checks the server is out. No more extra waiting.
 5. When it starts again and passes two checks, it is back.
 
-In 8 kills we lost **0 to 4 requests** each time, and removal took 2.5 to 3.0 seconds.
+In 8 kills we lost **0 to 4 requests** each time, and removal took 2.5 to 3.0 seconds. We also compared this with Envoy's own counters in 5 more kills: 8 requests failed, and exactly 8 connections had died with a running request (`upstream_cx_destroy_remote_with_active_rq`). So the lost requests really were the running ones.
+
+On the chart you see a small dip just after the kill. That is the 0.25 s wait before a request moves to another server.
 
 **A real lesson from building this.** In the first run, 15 requests failed. The reason was not the kill. By default Envoy allows only 3 retries at the same time per cluster, and it dropped the rest. We set `max_retries: 30`. Limits on retries are good, but they must fit your traffic.
 
